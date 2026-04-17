@@ -1,0 +1,162 @@
+---
+title: "STAT 301 Project"
+output: html_document
+date: "2026-04-01"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidyverse)
+library(palmerpenguins)
+library(dplyr)
+library(ggplot2)
+```
+
+```{r}
+data(package = 'palmerpenguins')
+
+penguins
+```
+
+```{r}
+# 11 missing rows from the plot contain NA, which will be removed afterwards
+ggplot( data = penguins, aes(x = bill_length_mm, y = flipper_length_mm) ) + geom_point( aes(color = species, shape = sex) ) + labs( x = 'Penguin Bill Length (mm)', y = 'Penguin Flipper Length (mm)', title = 'Penguin Bill/Flipper Length by Species and Sex' )
+```
+
+```{r}
+#for showing rows with "NA"
+penguins[apply(is.na(penguins), 1, any), ]
+```
+
+```{r}
+#filters out male and then female of species "Adelie"
+penguins %>%
+  filter(species == "Adelie", sex == "male", !is.na(sex))
+
+penguins %>%
+  filter(species == "Adelie", sex == "female", !is.na(sex))
+
+
+#filters out male and then female of the species "Gentoo"
+penguins %>%
+  filter(species == "Gentoo", sex == "male", !is.na(sex))
+
+penguins %>%
+  filter(species == "Gentoo", sex == "female", !is.na(sex))
+
+
+#filters out male and then femail of the species "Chinstrap"
+penguins %>%
+  filter(species == "Chinstrap", sex == "male", !is.na(sex))
+
+penguins %>%
+  filter(species == "Chinstrap", sex == "female", !is.na(sex))
+```
+
+```{r}
+#creates a new data set with all rows with "NA" for sex eliminated
+
+penguins_clean <- penguins %>%
+  filter(!is.na(sex))
+
+penguins_clean
+```
+
+```{r}
+
+#removes the rows with missing sex or species
+penguins_newclean <- penguins %>% 
+  filter(!is.na(sex), !is.na(species))
+
+#to find the minimum group size across all species-sex groups
+min_count <- penguins_newclean %>%
+  group_by(species, sex) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  summarise(min_n = min(n)) %>%
+  pull(min_n)
+
+#takes a sample of min_count from each species-sex group
+balanced_penguins <- penguins_newclean %>%
+  group_by(species, sex) %>%
+  group_modify(~ slice_sample(.x, n = min_count)) %>%
+  ungroup()
+
+#table to verify counts
+table(balanced_penguins$species, balanced_penguins$sex)
+
+balanced_penguins
+```
+
+```{r}
+billModel <- aov( bill_length_mm ~ sex + species + sex*species, data = balanced_penguins )
+
+# significant difference between male/female penguins' bill length
+# significant difference in adelie/gentoo/chinstrap penguins' bill length
+# no significant interaction between the penguins' sex and species
+summary(billModel)
+
+# sex:species portion can be ignored
+# significant difference in bill length between chinstrap/adelie, gentoo/adelie, gentoo/chinstrap penguins (@ 0.05 sig. level)
+TukeyHSD(billModel)
+```
+```{r}
+flipperModel <- aov( flipper_length_mm ~ sex + species + sex * species, data = balanced_penguins )
+
+# significant difference in flipper length between male/female penguins
+# significant difference in flipper length between penguins of different species
+# significant interaction between sex/species, need to separate data by IV to check
+summary(flipperModel)
+TukeyHSD(flipperModel)
+```
+
+```{r}
+adelie <- balanced_penguins %>% filter(species == 'Adelie') %>% select(species, sex, flipper_length_mm)
+adelie
+
+chinstrap <- balanced_penguins %>% filter(species == 'Chinstrap') %>% select(species, sex, flipper_length_mm)
+chinstrap
+
+gentoo <- balanced_penguins %>% filter(species == 'Gentoo') %>% select(species, sex, flipper_length_mm)
+gentoo
+
+male <- balanced_penguins %>% filter(sex == 'male') %>% select(species, sex, flipper_length_mm)
+male
+
+female <- balanced_penguins %>% filter(sex == 'female') %>% select(species, sex, flipper_length_mm)
+female
+
+# significant difference between flipper lengths of all species' males/females
+cat( "Separating data by species: \nAdelie T-test: \n" )
+
+t.test( flipper_length_mm~sex, data = adelie, alternative = 'two.sided' )
+
+cat( "Chinstrap T-test:\n" )
+
+t.test( flipper_length_mm~sex, data = chinstrap, alternative = 'two.sided' )
+
+cat( "Gentoo T-test:\n" )
+
+t.test( flipper_length_mm~sex, data = gentoo, alternative = 'two.sided' )
+
+cat( "\nSeparating data by sex: \n\nMale penguin ANOVA:\n\n" )
+
+flipperMale <- aov(flipper_length_mm~species, data = male)
+
+summary(flipperMale)
+
+TukeyHSD(flipperMale)
+
+cat( "\n\nFemale penguin ANOVA:\n" )
+
+flipperFemale <- aov(flipper_length_mm~species, data = female)
+
+summary(flipperFemale)
+TukeyHSD(flipperFemale)
+```
+
+```{r}
+interaction.plot( balanced_penguins$sex, balanced_penguins$species, balanced_penguins$bill_length_mm, fun = mean, main = 'Species/Sex and Bill Length', xlab = 'Sex', ylab = 'Mean Bill Length (mm)', trace.label = 'Species' )
+
+interaction.plot( balanced_penguins$sex, balanced_penguins$species, balanced_penguins$flipper_length_mm, fun = mean, lty = c(3, 2, 1), main = 'Species/Sex and Flipper Length', xlab = 'Sex', ylab = 'Mean Flipper Length (mm)', trace.label = 'Species' )
+```
